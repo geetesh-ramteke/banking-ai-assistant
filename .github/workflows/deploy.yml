@@ -1,0 +1,33 @@
+name: Deploy to AWS (ECR -> ECS Fargate)
+on:
+  workflow_run:
+    workflows: [CI]
+    branches: [main]
+    types: [completed]
+permissions:
+  id-token: write   # OIDC to AWS, no long-lived keys
+  contents: read
+env:
+  AWS_REGION: ap-south-1
+  ECR_REPOSITORY: banking-ai-assistant
+  ECS_CLUSTER: banking-ai
+  ECS_SERVICE: banking-ai-api
+jobs:
+  deploy:
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - name: Build and push
+        run: |
+          IMAGE=${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}
+          docker build -t $IMAGE:${{ github.sha }} -t $IMAGE:latest .
+          docker push $IMAGE:${{ github.sha }} && docker push $IMAGE:latest
+      - name: Roll out new task definition
+        run: aws ecs update-service --cluster $ECS_CLUSTER --service $ECS_SERVICE --force-new-deployment

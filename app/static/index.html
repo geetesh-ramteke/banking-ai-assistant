@@ -1,0 +1,33 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Secure Banking AI Assistant</title>
+<style>
+:root{--bg:#fff;--fg:#1a1a1a;--card:#f4f5f7;--me:#0b5fff;--bd:#d8dbe0}
+@media(prefers-color-scheme:dark){:root{--bg:#14161a;--fg:#e8e9eb;--card:#22252b;--bd:#343841}}
+body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg);max-width:640px;margin:0 auto;padding:16px}
+#log{height:55vh;overflow:auto;border:1px solid var(--bd);border-radius:10px;padding:12px}
+.m{margin:8px 0;padding:8px 12px;border-radius:10px;background:var(--card);white-space:pre-wrap;max-width:85%}
+.u{background:var(--me);color:#fff;margin-left:auto}.meta{font-size:11px;opacity:.65;margin-top:4px}
+input,button{padding:10px;border-radius:8px;border:1px solid var(--bd);background:var(--bg);color:var(--fg);font-size:14px}
+button{background:var(--me);color:#fff;border:0;cursor:pointer}.row{display:flex;gap:8px;margin:10px 0}.row input{flex:1}
+</style></head><body>
+<h2>Secure Banking AI Assistant</h2>
+<div class="row"><input id="phone" value="+919999900001"><button onclick="otp()">Send OTP</button>
+<input id="code" placeholder="OTP" size="6"><button onclick="login()">Login</button></div>
+<div id="who" class="meta">Not logged in — FAQ/policy questions only.</div>
+<div id="log"></div>
+<div class="row"><input id="msg" placeholder="e.g. What is my balance? / block my card / forex markup fee?" onkeydown="if(event.key==='Enter')send()"><button onclick="send()">Send</button></div>
+<script>
+let token=null,sid=null;const $=id=>document.getElementById(id);
+function add(t,c,meta){const d=document.createElement('div');d.className='m '+c;d.textContent=t;
+ if(meta){const m=document.createElement('div');m.className='meta';m.textContent=meta;d.appendChild(m)}$('log').appendChild(d);$('log').scrollTop=1e9}
+async function otp(){const r=await fetch('/auth/request-otp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone:$('phone').value})});
+ const j=await r.json();if(j.dev_otp)$('code').value=j.dev_otp;$('who').textContent=j.message}
+async function login(){const r=await fetch('/auth/verify-otp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone:$('phone').value,otp:$('code').value})});
+ const j=await r.json();if(r.ok){token=j.access_token;$('who').textContent='Logged in as '+j.name}else $('who').textContent=j.detail}
+async function send(){const t=$('msg').value.trim();if(!t)return;$('msg').value='';add(t,'u');
+ const h={'Content-Type':'application/json'};if(token)h.Authorization='Bearer '+token;
+ const r=await fetch('/chat',{method:'POST',headers:h,body:JSON.stringify({message:t,session_id:sid})});const j=await r.json();
+ if(!r.ok){add(j.detail||'Error','');return}sid=j.session_id;
+ const cites=(j.citations||[]).map(c=>`[${c.ref}] ${c.doc} p.${c.page}`).join(' · ');
+ add(j.reply,'',`${j.intent} (${j.confidence}) · ${j.route} · ${j.latency_ms}ms${cites?' · '+cites:''}`)}
+</script></body></html>
